@@ -26,6 +26,8 @@ LOCK = threading.Lock()
 CACHE = {}
 CPU = None
 FEEDS = [('Hugging Face', 'https://huggingface.co/blog/feed.xml'), ('OpenAI', 'https://openai.com/news/rss.xml')]
+# Prefer package/CPU sensors; skip GPU/NVMe/wifi thermals that share hwmon.
+CPU_TEMP_SENSORS = ('k10temp', 'zenpower', 'coretemp', 'cpu_thermal', 'acpitz')
 
 def settings():
     try:
@@ -51,6 +53,22 @@ def cached(key, ttl, fn):
         CACHE[key] = (time.time(), result)
     return result
 
+def cpu_temperature(hwmon=Path('/sys/class/hwmon')):
+    """Return the preferred CPU package temperature in Celsius, or None."""
+    named = {}
+    for hw in hwmon.glob('hwmon*'):
+        try:
+            name = (hw / 'name').read_text().strip()
+            temps = [int(path.read_text()) / 1000 for path in sorted(hw.glob('temp*_input'))]
+            if temps:
+                named[name] = max(temps)
+        except (OSError, ValueError):
+            pass
+    for name in CPU_TEMP_SENSORS:
+        if name in named:
+            return named[name]
+    return None
+
 def machine():
     global CPU
     nums = [int(x) for x in Path('/proc/stat').read_text().splitlines()[0].split()[1:9]]
@@ -70,14 +88,7 @@ def machine():
                 agents.append({'name': name, 'pid': int(proc.name)})
         except OSError:
             pass
-    temps = []
-    for hw in Path('/sys/class/hwmon').glob('hwmon*'):
-        try:
-            if (hw/'name').read_text().strip() == 'k10temp':
-                temps = [int(p.read_text())/1000 for p in hw.glob('temp*_input')]
-        except OSError:
-            pass
-    return {'cpu': cpu, 'ramUsed': mem['MemTotal']-mem['MemAvailable'], 'ramTotal': mem['MemTotal'], 'diskFree': disk.free, 'diskTotal': disk.total, 'temperature': max(temps) if temps else None, 'uptime': int(float(Path('/proc/uptime').read_text().split()[0])), 'agents': agents, 'sampledAt': time.time()}
+    return {'cpu': cpu, 'ramUsed': mem['MemTotal']-mem['MemAvailable'], 'ramTotal': mem['MemTotal'], 'diskFree': disk.free, 'diskTotal': disk.total, 'temperature': cpu_temperature(), 'uptime': int(float(Path('/proc/uptime').read_text().split()[0])), 'agents': agents, 'sampledAt': time.time()}
 
 def local_models():
     try:
