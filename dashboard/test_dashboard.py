@@ -1,10 +1,20 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 import urllib.request
 import urllib.error
 import threading
 import server
+
+def write_hwmon(root, index, name, temps_milli):
+    hw = root / f'hwmon{index}'
+    hw.mkdir()
+    (hw / 'name').write_text(name + '\n')
+    for i, value in enumerate(temps_milli, start=1):
+        (hw / f'temp{i}_input').write_text(str(value) + '\n')
+    return hw
 
 class DashboardTests(unittest.TestCase):
     @classmethod
@@ -28,6 +38,28 @@ class DashboardTests(unittest.TestCase):
         with self.request('/api/machine') as res: d=json.load(res)
         self.assertGreater(d['ramTotal'],0)
         self.assertLessEqual(d['ramUsed'],d['ramTotal'])
+        self.assertIn('temperature', d)
+        self.assertTrue(d['temperature'] is None or isinstance(d['temperature'], (int, float)))
+    def test_cpu_temperature_prefers_cpu_sensors_over_gpu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_hwmon(root, 0, 'amdgpu', [91000])
+            write_hwmon(root, 1, 'nvme', [45000])
+            write_hwmon(root, 2, 'coretemp', [48000, 52000])
+            self.assertEqual(server.cpu_temperature(root), 52.0)
+            write_hwmon(root, 3, 'k10temp', [61000])
+            self.assertEqual(server.cpu_temperature(root), 61.0)
+    def test_cpu_temperature_skips_non_cpu_and_handles_bad_nodes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_hwmon(root, 0, 'amdgpu', [88000])
+            broken = root / 'hwmon1'
+            broken.mkdir()
+            (broken / 'name').write_text('coretemp\n')
+            (broken / 'temp1_input').write_text('not-a-number\n')
+            write_hwmon(root, 2, 'acpitz', [39500])
+            self.assertEqual(server.cpu_temperature(root), 39.5)
+            self.assertIsNone(server.cpu_temperature(root / 'missing'))
     def test_wanderer_readings_are_a_json_array(self):
         with self.request('/wanderer/readings.json') as res:
             self.assertEqual(res.headers.get_content_type(), 'application/json')
