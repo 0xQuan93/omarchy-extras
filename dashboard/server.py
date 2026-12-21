@@ -28,12 +28,29 @@ CPU = None
 FEEDS = [('Hugging Face', 'https://huggingface.co/blog/feed.xml'), ('OpenAI', 'https://openai.com/news/rss.xml')]
 # Prefer package/CPU sensors; skip GPU/NVMe/wifi thermals that share hwmon.
 CPU_TEMP_SENSORS = ('k10temp', 'zenpower', 'coretemp', 'cpu_thermal', 'acpitz')
+DEFAULT_SETTINGS = {'news': True, 'city': '', 'units': 'fahrenheit'}
+
+def normalize_settings(data):
+    """Return a complete settings object; tolerate missing or hand-edited keys."""
+    if not isinstance(data, dict):
+        data = {}
+    city = data.get('city', DEFAULT_SETTINGS['city'])
+    if not isinstance(city, str):
+        city = DEFAULT_SETTINGS['city']
+    units = data.get('units')
+    if units not in ('fahrenheit', 'celsius'):
+        units = DEFAULT_SETTINGS['units']
+    news = data.get('news')
+    if type(news) is not bool:
+        news = DEFAULT_SETTINGS['news']
+    return {'city': city.strip()[:100], 'units': units, 'news': news}
 
 def settings():
     try:
-        return json.loads(CONFIG.read_text())
+        data = json.loads(CONFIG.read_text())
     except (OSError, ValueError):
-        return {'news': True, 'city': '', 'units': 'fahrenheit'}
+        data = {}
+    return normalize_settings(data)
 
 def fetch(url, data=None, timeout=12):
     headers = {'User-Agent': 'QuanWorkbench/1.0', 'Accept': 'application/json, application/xml, text/xml'}

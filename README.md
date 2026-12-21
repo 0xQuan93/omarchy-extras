@@ -8,7 +8,7 @@ This is an independent community project. Older Waybar-based installations are n
 | --- | --- | --- |
 | `dashboard` | Machine stats, weather, news, focus timer, agent launchers, local chat | Python 3, systemd user session; Foot, btop, Codex and Ollama for their respective features |
 | `wanderer` | Theme-aware reading room and daily desktop reading card | Dashboard (included automatically), Chromium, Hyprland Lua API |
-| `weather` | Compact weather widget using your chosen dashboard city | Dashboard (included automatically) |
+| `weather` | Compact bar pill using your chosen Quan Home city | Dashboard (included automatically) |
 | `radio` | SomaFM presets and MPRIS media controls | MPV, mpv-mpris; stock Omarchy media service |
 | `toonami` | Toonami Aftermath guide, channel switching, window/tile/mini/fullscreen modes | MPV, Hyprland Lua API, network access |
 | `wavewarz` | Public battle feed, coin prices, optional local AI recaps | curl; Ollama for recaps |

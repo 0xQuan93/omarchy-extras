@@ -13,7 +13,7 @@ BarWidget {
 
   Process {
     id: weather
-    command: ["/usr/bin/python", "-c", "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8990/api/weather',timeout=35).read().decode())"]
+    command: ["/usr/bin/python3", "-c", "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8990/api/weather',timeout=35).read().decode())"]
     running: true
     stdout: StdioCollector {
       onStreamFinished: {

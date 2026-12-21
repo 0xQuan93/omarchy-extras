@@ -60,6 +60,23 @@ class DashboardTests(unittest.TestCase):
             write_hwmon(root, 2, 'acpitz', [39500])
             self.assertEqual(server.cpu_temperature(root), 39.5)
             self.assertIsNone(server.cpu_temperature(root / 'missing'))
+    def test_normalize_settings_fills_missing_and_invalid_keys(self):
+        self.assertEqual(server.normalize_settings({}), server.DEFAULT_SETTINGS)
+        self.assertEqual(server.normalize_settings(None), server.DEFAULT_SETTINGS)
+        self.assertEqual(
+            server.normalize_settings({'city': '  Austin  ', 'units': 'kelvin', 'news': 'yes'}),
+            {'city': 'Austin', 'units': 'fahrenheit', 'news': True})
+        self.assertEqual(
+            server.normalize_settings({'city': 'Oslo', 'units': 'celsius', 'news': False}),
+            {'city': 'Oslo', 'units': 'celsius', 'news': False})
+        self.assertEqual(server.normalize_settings({'city': 'x' * 120})['city'], 'x' * 100)
+    def test_partial_settings_file_does_not_break_weather(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'settings.json'
+            config.write_text('{"city": ""}\n')
+            with patch.object(server, 'CONFIG', config):
+                self.assertEqual(server.settings()['units'], 'fahrenheit')
+                self.assertTrue(server.weather().get('needsCity'))
     def test_wanderer_readings_are_a_json_array(self):
         with self.request('/wanderer/readings.json') as res:
             self.assertEqual(res.headers.get_content_type(), 'application/json')

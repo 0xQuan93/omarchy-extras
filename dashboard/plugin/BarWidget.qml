@@ -12,7 +12,7 @@ BarWidget {
 
   Process {
     id: stats
-    command: ["/usr/bin/python", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8990/api/machine',timeout=2)); print('⌂  Quan  ·  '+str(round(d['ramUsed']/1073741824,1))+'G')"]
+    command: ["/usr/bin/python3", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8990/api/machine',timeout=2)); print('⌂  Quan  ·  '+str(round(d['ramUsed']/1073741824,1))+'G')"]
     running: true
     stdout: StdioCollector {
       onStreamFinished: if (text.trim()) root.readout = text.trim()
