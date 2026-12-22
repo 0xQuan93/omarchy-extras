@@ -57,5 +57,19 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(installer.selection(['weather']), ['dashboard', 'weather'])
         self.assertIn('dashboard',installer.selection(['wanderer']))
 
+    def test_bar_helpers_use_python3(self):
+        import re
+        pattern = re.compile(r'/usr/bin/python(?!3)')
+        for path in (ROOT/'dashboard/plugin/BarWidget.qml', ROOT/'weather/plugin/BarWidget.qml'):
+            text = path.read_text()
+            self.assertIn('/usr/bin/python3', text)
+            self.assertIsNone(pattern.search(text), f'{path.name} still invokes bare /usr/bin/python')
+        weather_plugin = ROOT/'weather/plugin'
+        self.assertTrue((weather_plugin/'BarWidget.qml').is_file())
+        self.assertFalse((weather_plugin/'Panel.qml').exists())
+        self.assertFalse((weather_plugin/'Model.js').exists())
+        manifest = json.loads((weather_plugin/'manifest.json').read_text())
+        self.assertNotIn('settingsForm', manifest.get('barWidget', {}))
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "oxquan.weather",
-  "name": "My Weather",
+  "name": "Quan Weather",
   "version": "1.0.0",
-  "author": "Omarchy",
-  "description": "Weather pill with detail popup",
+  "author": "oxquan",
+  "description": "Compact weather pill using the city from Quan Home",
   "kinds": [
     "bar-widget"
   ],
@@ -12,13 +12,9 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "My Weather",
-    "description": "Weather pill with detail popup",
+    "displayName": "Quan Weather",
+    "description": "Shows your dashboard city forecast; click to open Quan Home",
     "category": "Info",
-    "allowMultiple": false,
-    "settingsForm": "weatherSettings"
-  },
-  "omarchy": {
-    "clonedFrom": "omarchy.weather"
+    "allowMultiple": false
   }
 }

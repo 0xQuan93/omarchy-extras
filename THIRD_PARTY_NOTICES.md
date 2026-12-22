@@ -1,6 +1,6 @@
 # Third-party notices
 
-The radio, weather, and notification plugins contain code derived from
+The radio and notification plugins contain code derived from
 [Omarchy](https://github.com/basecamp/omarchy). Other shell widgets use its APIs.
 Upstream license retrieved from `basecamp/omarchy` on 2026-09-08:
 
