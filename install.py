@@ -80,8 +80,16 @@ def main():
     requirements = {'dashboard': ['python3', 'systemctl'], 'wanderer': ['chromium', 'hyprctl'],
                     'radio': ['mpv'], 'toonami': ['mpv', 'hyprctl'], 'wavewarz': ['curl', 'systemctl']}
     missing = sorted({cmd for name in names for cmd in requirements.get(name, []) if not shutil.which(cmd)})
-    if 'radio' in names and not Path('/usr/lib/mpv-mpris/mpris.so').is_file():
-        missing.append('/usr/lib/mpv-mpris/mpris.so (mpv-mpris)')
+    # Same candidate order as radio/radio.py; Fedora ships under /usr/lib64/mpv/.
+    mpris_paths = (
+        '/usr/lib/mpv-mpris/mpris.so',
+        '/usr/lib64/mpv-mpris/mpris.so',
+        '/usr/lib64/mpv/mpris.so',
+        '/usr/lib/mpv/mpris.so',
+        '/etc/mpv/scripts/mpris.so',
+    )
+    if 'radio' in names and not any(Path(path).is_file() for path in mpris_paths):
+        missing.append('mpv-mpris (mpris.so under /usr/lib*, /etc/mpv/scripts)')
     print('Components: ' + ', '.join(names))
     print(f'Helpers: {data_dir}\nPlugins/theme: {config}\nBackups: {state}/backups')
     print('Services: ' + ', '.join(COMPONENTS[n][3] for n in names if COMPONENTS[n][3]))

@@ -9,7 +9,7 @@ This is an independent community project. Older Waybar-based installations are n
 | `dashboard` | Machine stats, weather, news, focus timer, agent launchers, local chat | Python 3, systemd user session; Foot, btop, Codex and Ollama for their respective features |
 | `wanderer` | Theme-aware reading room and daily desktop reading card | Dashboard (included automatically), Chromium, Hyprland Lua API |
 | `weather` | Compact bar pill using your chosen Quan Home city | Dashboard (included automatically) |
-| `radio` | SomaFM presets and MPRIS media controls | MPV, mpv-mpris; stock Omarchy media service |
+| `radio` | SomaFM presets and MPRIS media controls | MPV, mpv-mpris (common `/usr/lib*` and `/etc/mpv/scripts` paths); stock Omarchy media service |
 | `toonami` | Toonami Aftermath guide, channel switching, window/tile/mini/fullscreen modes | MPV, Hyprland Lua API, network access |
 | `wavewarz` | Public battle feed, coin prices, optional local AI recaps | curl; Ollama for recaps |
 | `notifications` | Custom notification service with persistent popup/history handling | Replaces the stock notification service |
@@ -76,7 +76,7 @@ and rerun. `--no-start` installs service definitions without starting them.
 
 - **Dashboard:** open `http://127.0.0.1:8990`. Choose your city in Customize. Weather has no default location. Settings are created in the installed `dashboard/settings.json`; focus notes stay in your browser. Agent buttons use your installed `codex` from PATH and your existing account/config. Local chat needs an existing Ollama service at `127.0.0.1:11434`; the installer does not configure it. The local-agent button expects the `qwen3.5:4b` model. CPU temperature reads common hwmon sensors (`k10temp`, `zenpower`, `coretemp`, `cpu_thermal`, `acpitz`) and ignores GPU/NVMe thermals; machines without those sensors may still show unavailable.
 - **Wanderer:** click the desktop card or visit `http://127.0.0.1:8990/wanderer/`. Edit the installed `dashboard/wanderer/readings.json` to choose your own links. Updates preserve that file. The card uses a Hyprland special workspace; no gestures are installed. Its appearance follows your active Omarchy palette.
-- **Radio:** click the widget for presets; right-click plays/pauses your active media player. Stop radio affects only its dedicated MPV player. New playback starts at 40% volume, with no login autoplay.
+- **Radio:** click the widget for presets; right-click plays/pauses your active media player. Stop radio affects only its dedicated MPV player. New playback starts at 40% volume, with no login autoplay. The helper loads `mpris.so` from common distro locations (Arch/Debian `/usr/lib/mpv-mpris`, Fedora `/usr/lib64/mpv`, or `/etc/mpv/scripts`) because MPV is started with `--no-config`.
 - **Toonami:** click to load the guide, then choose a public station. Window, Tile, Mini and Fullscreen control its dedicated MPV window. Mini has width presets and four corners, with preferences lasting for your login session. Account-only channels open the provider's website. Provider availability and public APIs can change. An included public issuer chain supplements system certificate verification; no private keys are included and TLS verification remains enabled.
 - **Wave Desk:** prices refresh every two minutes, battle data every minute. Recaps run on request through local Ollama. Configure optional `WAVE_DESK_HANDLE` and `WAVE_DESK_MODEL` with `systemctl --user edit quan-wavewarz.service`, adding `Environment=WAVE_DESK_HANDLE=yourhandle` under `[Service]`, then restart the service. No wallet connection is used. Desktop cards are positioned for the original layout; adjust margins in the QML for yours.
 - **Theme:** run `omarchy theme set regalia-89` after installing `theme`. Installation alone does not change your theme.
@@ -115,6 +115,7 @@ later unrelated changes. The installer does not delete your notification history
 ```bash
 python3 -m unittest discover -s tests -v
 (cd dashboard && python3 -m unittest discover -v)
+(cd radio && python3 -m unittest discover -v)
 (cd toonami && python3 -m unittest discover -v)
 (cd wavewarz && python3 -m unittest discover -v)
 node --check dashboard/app.js
