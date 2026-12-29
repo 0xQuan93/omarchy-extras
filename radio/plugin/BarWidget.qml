@@ -8,13 +8,14 @@ import qs.Commons
 Ui.BarWidget {
   id: root
   Process { id: radioCommand }
-  moduleName: "omarchy.media"
+  moduleName: "oxquan.media"
   IpcHandler {
     target: "quan-radio"
     function toggle(): void { root.popupOpen = !root.popupOpen }
     function status(): string { return JSON.stringify({ service: !!root.mediaService, title: root.title, popup: root.popupOpen }) }
   }
 
+  // MPRIS still comes from the stock Omarchy media service; this widget keeps its own id.
   readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media")
   readonly property var activePlayer: mediaService ? mediaService.activePlayer : null
   readonly property var sourcePlayers: mediaService ? mediaService.sourcePlayers : []

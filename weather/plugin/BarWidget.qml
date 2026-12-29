@@ -5,7 +5,7 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "omarchy.weather"
+  moduleName: "oxquan.weather"
   property string temperature: "—°"
   property string details: "Weather unavailable"
   implicitWidth: button.implicitWidth

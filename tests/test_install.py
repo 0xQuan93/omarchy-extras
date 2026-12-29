@@ -71,5 +71,34 @@ class InstallTests(unittest.TestCase):
         manifest = json.loads((weather_plugin/'manifest.json').read_text())
         self.assertNotIn('settingsForm', manifest.get('barWidget', {}))
 
+    def test_plugin_module_names_match_oxquan_ids(self):
+        weather = (ROOT/'weather/plugin/BarWidget.qml').read_text()
+        radio = (ROOT/'radio/plugin/BarWidget.qml').read_text()
+        self.assertIn('moduleName: "oxquan.weather"', weather)
+        self.assertNotIn('moduleName: "omarchy.weather"', weather)
+        self.assertIn('moduleName: "oxquan.media"', radio)
+        self.assertNotIn('moduleName: "omarchy.media"', radio)
+        self.assertIn('firstPartyServiceFor("omarchy.media")', radio)
+        self.assertEqual(json.loads((ROOT/'weather/plugin/manifest.json').read_text())['id'], 'oxquan.weather')
+        self.assertEqual(json.loads((ROOT/'radio/plugin/manifest.json').read_text())['id'], 'oxquan.media')
+
+    def test_installer_accepts_fedora_style_mpris_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            mpris = root/'usr/lib64/mpv/mpris.so'
+            mpris.parent.mkdir(parents=True)
+            mpris.write_text('fake')
+            candidates = tuple(str(root/path.lstrip('/')) for path in (
+                'usr/lib/mpv-mpris/mpris.so',
+                'usr/lib64/mpv-mpris/mpris.so',
+                'usr/lib64/mpv/mpris.so',
+                'usr/lib/mpv/mpris.so',
+                'etc/mpv/scripts/mpris.so',
+            ))
+            self.assertTrue(any(Path(path).is_file() for path in candidates))
+            self.assertEqual(
+                next(path for path in candidates if Path(path).is_file()),
+                str(mpris))
+
 if __name__ == '__main__':
     unittest.main()

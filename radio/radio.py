@@ -14,8 +14,24 @@ STATIONS = {
     'dronezone': 'https://somafm.com/dronezone.pls',
     'deepspaceone': 'https://somafm.com/deepspaceone.pls',
 }
+# Distros disagree on the shared-object path; --no-config skips /etc/mpv/scripts.
+MPRIS_CANDIDATES = (
+    '/usr/lib/mpv-mpris/mpris.so',
+    '/usr/lib64/mpv-mpris/mpris.so',
+    '/usr/lib64/mpv/mpris.so',
+    '/usr/lib/mpv/mpris.so',
+    '/etc/mpv/scripts/mpris.so',
+)
 runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
 socket_path = runtime / 'quan-radio.sock'
+
+
+def find_mpris(candidates=MPRIS_CANDIDATES):
+    """Return the first existing mpv-mpris script path, or None."""
+    for path in candidates:
+        if Path(path).is_file():
+            return str(path)
+    return None
 
 
 def command(*args):
@@ -46,10 +62,13 @@ def main():
             if args.action not in STATIONS:
                 print('Radio is off')
                 return
+            mpris = find_mpris()
+            if not mpris:
+                raise RuntimeError('mpv-mpris not found; install the mpv-mpris package')
             process = subprocess.Popen([
                 '/usr/bin/mpv', '--no-config', '--no-terminal', '--idle=yes', '--no-video',
                 '--audio-display=no', '--volume=40', '--pause=yes', '--title=Quan Radio',
-                '--script=/usr/lib/mpv-mpris/mpris.so', f'--input-ipc-server={socket_path}',
+                f'--script={mpris}', f'--input-ipc-server={socket_path}',
             ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                stderr=subprocess.DEVNULL, start_new_session=True)
             for _ in range(60):
