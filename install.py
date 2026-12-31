@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install selected extras. Without --apply, print the plan without writing."""
+"""Install or remove selected extras. Without --apply, print the plan without writing."""
 import argparse
 import datetime
 import json
@@ -25,6 +25,14 @@ def selection(names):
     chosen = set(COMPONENTS) if 'all' in names else set(names)
     if chosen & {'weather', 'wanderer'}:
         chosen.add('dashboard')
+    return [name for name in COMPONENTS if name in chosen]
+
+
+def removal_selection(names):
+    """Return components to remove. Dashboard removal also drops weather/wanderer."""
+    chosen = set(COMPONENTS) if 'all' in names else set(names)
+    if 'dashboard' in chosen:
+        chosen.update({'weather', 'wanderer'})
     return [name for name in COMPONENTS if name in chosen]
 
 
@@ -55,13 +63,63 @@ def configure(data, names, config):
     return data
 
 
+def deconfigure(data, names):
+    """Remove our entries; re-enable stock notifications when that component goes."""
+    layout = data['bar']['layout']
+    plugins = data.setdefault('plugins', [])
+    disabled = data.setdefault('disabledPlugins', [])
+    for name in names:
+        _, ident, section, _ = COMPONENTS[name]
+        if not ident:
+            continue
+        pid = 'oxquan.' + ident
+        if section:
+            for entries in layout.values():
+                entries[:] = [entry for entry in entries if entry.get('id') != pid]
+        if not section or name == 'wavewarz':
+            plugins[:] = [plugin for plugin in plugins if plugin.get('id') != pid]
+        if name == 'notifications' and 'omarchy.notifications' in disabled:
+            disabled.remove('omarchy.notifications')
+    return data
+
+
+def clear_tree(path, preserve_names=frozenset()):
+    """Delete path contents. Keep named user files; refuse symlinks."""
+    if not path.exists():
+        return
+    if path.is_symlink():
+        raise RuntimeError(f'Refusing to remove symlink: {path}')
+    if path.is_file():
+        if path.name not in preserve_names:
+            path.unlink()
+        return
+    for child in sorted(path.iterdir(), key=lambda item: item.is_dir()):
+        if child.is_symlink():
+            raise RuntimeError(f'Refusing to remove symlink: {child}')
+        if child.is_dir():
+            clear_tree(child, preserve_names)
+            try:
+                next(child.iterdir())
+            except StopIteration:
+                child.rmdir()
+        elif child.name not in preserve_names:
+            child.unlink()
+    try:
+        next(path.iterdir())
+    except StopIteration:
+        path.rmdir()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('components', nargs='+', choices=[*COMPONENTS, 'all'])
     parser.add_argument('--apply', action='store_true', help='write files and start selected user services')
-    parser.add_argument('--no-start', action='store_true', help='write service files without starting services')
+    parser.add_argument('--remove', action='store_true',
+                        help='remove selected components (preview unless --apply)')
+    parser.add_argument('--no-start', action='store_true',
+                        help='skip systemd start on install, or stop/disable on remove')
     args = parser.parse_args()
-    names = selection(args.components)
+    names = removal_selection(args.components) if args.remove else selection(args.components)
     home = Path.home()
     config = Path(os.environ.get('XDG_CONFIG_HOME', home/'.config'))/'omarchy'
     data_dir = Path(os.environ.get('XDG_DATA_HOME', home/'.local/share'))/'omarchy-extras'
@@ -88,20 +146,28 @@ def main():
         '/usr/lib/mpv/mpris.so',
         '/etc/mpv/scripts/mpris.so',
     )
-    if 'radio' in names and not any(Path(path).is_file() for path in mpris_paths):
+    if not args.remove and 'radio' in names and not any(Path(path).is_file() for path in mpris_paths):
         missing.append('mpv-mpris (mpris.so under /usr/lib*, /etc/mpv/scripts)')
+    action = 'remove' if args.remove else 'install'
     print('Components: ' + ', '.join(names))
     print(f'Helpers: {data_dir}\nPlugins/theme: {config}\nBackups: {state}/backups')
     print('Services: ' + ', '.join(COMPONENTS[n][3] for n in names if COMPONENTS[n][3]))
-    if 'notifications' in names:
-        print('Notifications: disables the stock notification plugin while the custom service is active.')
-    print('Theme is copied only. Apply it explicitly with: omarchy theme set regalia-89')
-    if missing:
-        print('Missing dependencies: ' + ', '.join(missing))
+    if args.remove:
+        print('Removal keeps dashboard settings.json, wanderer readings.json, notification history, and prior backups.')
+        if 'theme' in names:
+            print('Theme folder regalia-89 will be deleted; switch themes first if it is active.')
+        if 'dashboard' in names and set(args.components) & {'dashboard', 'all'}:
+            print('Removing dashboard also removes weather and wanderer (they require it).')
+    else:
+        if 'notifications' in names:
+            print('Notifications: disables the stock notification plugin while the custom service is active.')
+        print('Theme is copied only. Apply it explicitly with: omarchy theme set regalia-89')
+        if missing:
+            print('Missing dependencies: ' + ', '.join(missing))
     if not args.apply:
-        print('Preview only. Add --apply to install.')
+        print(f'Preview only. Add --apply to {action}.')
         return
-    if missing:
+    if not args.remove and missing:
         parser.error('Install missing dependencies before applying.')
     # Concurrent settings edits should never be replaced with an older snapshot.
     if shell.read_text() != original:
@@ -130,6 +196,67 @@ def main():
         with tmp.open('xb') as handle:
             handle.write(content)
         tmp.replace(path)
+
+    def retire(path):
+        """Back up then delete a regeneratable config/helper path."""
+        if not path.exists():
+            return
+        if path.is_symlink():
+            raise RuntimeError(f'Refusing to remove symlink: {path}')
+        if path.is_file():
+            saved = backup/str(len(records))
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, saved)
+            records.append({'path': str(path), 'backup': str(saved)})
+            backup.mkdir(parents=True, exist_ok=True)
+            (backup/'manifest.json').write_text(json.dumps(records, indent=2)+'\n')
+            path.unlink()
+            return
+        for file in sorted(path.rglob('*'), reverse=True):
+            if file.is_symlink():
+                raise RuntimeError(f'Refusing to remove symlink: {file}')
+            if file.is_file():
+                saved = backup/str(len(records))
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file, saved)
+                records.append({'path': str(file), 'backup': str(saved)})
+                backup.mkdir(parents=True, exist_ok=True)
+                (backup/'manifest.json').write_text(json.dumps(records, indent=2)+'\n')
+                file.unlink()
+            elif file.is_dir():
+                file.rmdir()
+        path.rmdir()
+
+    if args.remove:
+        services = [COMPONENTS[n][3]+'.service' for n in names if COMPONENTS[n][3]]
+        if services and not args.no_start:
+            # Best-effort stop before deleting units; missing units should not fail removal.
+            subprocess.run(['systemctl', '--user', 'disable', '--now', *services], check=False)
+        preserve = frozenset({'settings.json', 'readings.json'})
+        for name in names:
+            relative, ident, _, service = COMPONENTS[name]
+            if ident:
+                retire(config/'plugins'/('oxquan.'+ident))
+            if name == 'theme':
+                retire(config/'themes/regalia-89')
+            elif name == 'dashboard':
+                clear_tree(data_dir/relative, preserve)
+            elif name == 'wanderer':
+                clear_tree(data_dir/'dashboard'/'wanderer', preserve)
+            else:
+                clear_tree(data_dir/relative)
+            if service:
+                unit = config.parent/'systemd/user'/f'{service}.service'
+                if unit.exists() or unit.is_symlink():
+                    retire(unit)
+        new = json.dumps(deconfigure(data, names), indent=2)+'\n'
+        if shell.read_text() != original:
+            raise RuntimeError('shell.json changed while removing files; settings were left untouched. Rerun.')
+        write(shell, new.encode())
+        if services and not args.no_start:
+            subprocess.run(['systemctl', '--user', 'daemon-reload'], check=False)
+        print(f'Removed. Backup manifest: {backup}/manifest.json')
+        return
 
     # QML placeholders occur only inside double-quoted string literals.
     escaped_data = json.dumps(str(data_dir))[1:-1]

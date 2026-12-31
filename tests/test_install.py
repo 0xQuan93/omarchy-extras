@@ -56,6 +56,81 @@ class InstallTests(unittest.TestCase):
     def test_dependencies(self):
         self.assertEqual(installer.selection(['weather']), ['dashboard', 'weather'])
         self.assertIn('dashboard',installer.selection(['wanderer']))
+        self.assertEqual(installer.removal_selection(['weather']), ['weather'])
+        self.assertEqual(installer.removal_selection(['dashboard']), ['dashboard', 'wanderer', 'weather'])
+        self.assertEqual(installer.removal_selection(['all']), list(installer.COMPONENTS))
+
+    def test_deconfigure_restores_stock_notifications_and_preserves_others(self):
+        data = {
+            'idle': {'lock': 600},
+            'bar': {'layout': {
+                'left': [{'id': 'omarchy.menu'}, {'id': 'oxquan.toonami', 'type': 'qml', 'source': '/x'}],
+                'right': [{'id': 'oxquan.wavewarz'}],
+            }},
+            'plugins': [{'id': 'oxquan.notifications'}, {'id': 'oxquan.wavewarz'}, {'id': 'oxquan.wanderer'}],
+            'disabledPlugins': ['omarchy.notifications', 'someone.else'],
+        }
+        result = installer.deconfigure(data, ['toonami', 'notifications', 'wavewarz'])
+        self.assertEqual(result['idle'], {'lock': 600})
+        self.assertEqual(result['bar']['layout']['left'], [{'id': 'omarchy.menu'}])
+        self.assertEqual(result['bar']['layout']['right'], [])
+        self.assertEqual(result['plugins'], [{'id': 'oxquan.wanderer'}])
+        self.assertEqual(result['disabledPlugins'], ['someone.else'])
+        again = json.dumps(result, sort_keys=True)
+        installer.deconfigure(result, ['toonami', 'notifications', 'wavewarz'])
+        self.assertEqual(json.dumps(result, sort_keys=True), again)
+
+    def test_remove_preview_and_apply_preserves_user_files(self):
+        with tempfile.TemporaryDirectory(prefix='extras remove ') as temp:
+            home = Path(temp)
+            config = home/'config/omarchy'
+            config.mkdir(parents=True)
+            shell = config/'shell.json'
+            shell.write_text(json.dumps({'idle': {'lock': 602}, 'bar': {'layout': {'left': [{'id': 'omarchy.menu'}], 'right': []}}}))
+            env = dict(os.environ, HOME=temp, XDG_CONFIG_HOME=str(home/'config'),
+                       XDG_DATA_HOME=str(home/'data'), XDG_STATE_HOME=str(home/'state'))
+            install = [sys.executable, str(ROOT/'install.py'), 'dashboard', 'notifications', 'theme', '--no-start', '--apply']
+            subprocess.run(install, env=env, check=True, capture_output=True)
+            installed = home/'data/omarchy-extras'
+            readings = installed/'dashboard/wanderer/readings.json'
+            readings.write_text('[{"title":"Keep me"}]')
+            settings = installed/'dashboard/settings.json'
+            settings.write_text('{"city":"KeepCity","units":"metric","news":[]}')
+            history = home/'state/omarchy/notifications/history/note.json'
+            history.parent.mkdir(parents=True)
+            history.write_text('{"title":"saved toast"}')
+            preview = subprocess.run(
+                [sys.executable, str(ROOT/'install.py'), 'dashboard', 'notifications', 'theme', '--remove', '--no-start'],
+                env=env, check=True, capture_output=True, text=True)
+            self.assertIn('Preview only', preview.stdout)
+            self.assertTrue((config/'plugins/oxquan.home').is_dir())
+            self.assertTrue((config/'themes/regalia-89').exists())
+            subprocess.run(
+                [sys.executable, str(ROOT/'install.py'), 'dashboard', 'notifications', 'theme', '--remove', '--no-start', '--apply'],
+                env=env, check=True, capture_output=True)
+            data = json.loads(shell.read_text())
+            self.assertEqual(data['idle']['lock'], 602)
+            self.assertEqual(data['bar']['layout']['left'], [{'id': 'omarchy.menu'}])
+            self.assertNotIn('oxquan.home', [e.get('id') for e in data['bar']['layout']['left']])
+            self.assertEqual(data.get('plugins', []), [])
+            self.assertNotIn('omarchy.notifications', data.get('disabledPlugins', []))
+            self.assertFalse((config/'plugins/oxquan.home').exists())
+            self.assertFalse((config/'plugins/oxquan.wanderer').exists())
+            self.assertFalse((config/'plugins/oxquan.weather').exists())
+            self.assertFalse((config/'plugins/oxquan.notifications').exists())
+            self.assertFalse((config/'themes/regalia-89').exists())
+            self.assertFalse((home/'config/systemd/user/quan-dashboard.service').exists())
+            self.assertEqual(readings.read_text(), '[{"title":"Keep me"}]')
+            self.assertEqual(settings.read_text(), '{"city":"KeepCity","units":"metric","news":[]}')
+            self.assertFalse((installed/'dashboard/server.py').exists())
+            self.assertEqual(history.read_text(), '{"title":"saved toast"}')
+            # Idempotent second remove and reinstall can reuse preserved settings.
+            subprocess.run(
+                [sys.executable, str(ROOT/'install.py'), 'all', '--remove', '--no-start', '--apply'],
+                env=env, check=True, capture_output=True)
+            subprocess.run(install, env=env, check=True, capture_output=True)
+            self.assertIn('KeepCity', (installed/'dashboard/settings.json').read_text())
+            self.assertIn('Keep me', readings.read_text())
 
     def test_bar_helpers_use_python3(self):
         import re
