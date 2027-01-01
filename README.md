@@ -103,8 +103,10 @@ Removal updates `shell.json` (drops the matching `oxquan.*` bar/plugin entries; 
 daemon can load again), stops/disables matching user services unless `--no-start`, deletes
 plugin folders, helpers, service units, and the copied `regalia-89` theme folder, and writes
 a backup manifest under `$XDG_STATE_HOME/omarchy-extras/backups`. Removing `dashboard` also
-removes `weather` and `wanderer` because they require it. Stop radio/Toonami playback before
-removing those helpers, and switch themes before removing `theme` if Regalia ’89 is active.
+removes `weather` and `wanderer` because they require it. Removing only `wanderer` drops the
+desktop plugin; the dashboard keeps serving `/wanderer/` from the shared reading-room assets.
+Stop radio/Toonami playback before removing those helpers, and switch themes before removing
+`theme` if Regalia ’89 is active.
 
 Dashboard `settings.json`, Wanderer `readings.json`, notification history under
 `~/.local/state/omarchy/`, and prior backup manifests are left alone so a later reinstall can

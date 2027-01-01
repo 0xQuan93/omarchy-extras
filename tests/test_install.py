@@ -132,6 +132,59 @@ class InstallTests(unittest.TestCase):
             self.assertIn('KeepCity', (installed/'dashboard/settings.json').read_text())
             self.assertIn('Keep me', readings.read_text())
 
+    def test_clear_tree_survives_nested_empty_dirs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)/'dashboard'
+            cache = root/'__pycache__'
+            nested = cache/'nested'
+            nested.mkdir(parents=True)
+            (nested/'mod.pyc').write_bytes(b'\0')
+            (root/'settings.json').write_text('{"city":"X"}')
+            (root/'server.py').write_text('print(1)')
+            installer.clear_tree(root, frozenset({'settings.json'}))
+            self.assertTrue((root/'settings.json').is_file())
+            self.assertFalse((root/'server.py').exists())
+            self.assertFalse(cache.exists())
+
+    def test_remove_wanderer_keeps_shared_web_assets(self):
+        with tempfile.TemporaryDirectory(prefix='extras wanderer ') as temp:
+            home = Path(temp)
+            config = home/'config/omarchy'
+            config.mkdir(parents=True)
+            shell = config/'shell.json'
+            shell.write_text(json.dumps({'idle': {'lock': 603}, 'bar': {'layout': {'left': [], 'right': []}}}))
+            env = dict(os.environ, HOME=temp, XDG_CONFIG_HOME=str(home/'config'),
+                       XDG_DATA_HOME=str(home/'data'), XDG_STATE_HOME=str(home/'state'))
+            # Dashboard alone already installs shared /wanderer/ web assets; seed the
+            # desktop plugin entry without needing chromium/hyprctl for this case.
+            subprocess.run(
+                [sys.executable, str(ROOT/'install.py'), 'dashboard', '--no-start', '--apply'],
+                env=env, check=True, capture_output=True)
+            plugin = config/'plugins/oxquan.wanderer'
+            plugin.mkdir(parents=True)
+            (plugin/'Desktop.qml').write_text('// seeded')
+            data = json.loads(shell.read_text())
+            data.setdefault('plugins', []).append({'id': 'oxquan.wanderer'})
+            shell.write_text(json.dumps(data, indent=2)+'\n')
+            installed = home/'data/omarchy-extras'
+            index = installed/'dashboard/wanderer/index.html'
+            app = installed/'dashboard/wanderer/app.js'
+            style = installed/'dashboard/wanderer/style.css'
+            marker = index.read_text()
+            self.assertTrue(plugin.is_dir())
+            subprocess.run(
+                [sys.executable, str(ROOT/'install.py'), 'wanderer', '--remove', '--no-start', '--apply'],
+                env=env, check=True, capture_output=True)
+            data = json.loads(shell.read_text())
+            self.assertFalse(plugin.exists())
+            self.assertNotIn('oxquan.wanderer', [p.get('id') for p in data.get('plugins', [])])
+            self.assertTrue((config/'plugins/oxquan.home').is_dir())
+            self.assertIn('oxquan.home', [e.get('id') for e in data['bar']['layout']['left']])
+            self.assertEqual(index.read_text(), marker)
+            self.assertTrue(app.is_file())
+            self.assertTrue(style.is_file())
+            self.assertTrue((installed/'dashboard/server.py').is_file())
+
     def test_bar_helpers_use_python3(self):
         import re
         pattern = re.compile(r'/usr/bin/python(?!3)')

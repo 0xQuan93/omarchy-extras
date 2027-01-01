@@ -84,7 +84,11 @@ def deconfigure(data, names):
 
 
 def clear_tree(path, preserve_names=frozenset()):
-    """Delete path contents. Keep named user files; refuse symlinks."""
+    """Delete path contents. Keep named user files; refuse symlinks.
+
+    Recursive calls own emptying and removing their directories; the parent
+    must not inspect a child that recursion already deleted.
+    """
     if not path.exists():
         return
     if path.is_symlink():
@@ -98,10 +102,6 @@ def clear_tree(path, preserve_names=frozenset()):
             raise RuntimeError(f'Refusing to remove symlink: {child}')
         if child.is_dir():
             clear_tree(child, preserve_names)
-            try:
-                next(child.iterdir())
-            except StopIteration:
-                child.rmdir()
         elif child.name not in preserve_names:
             child.unlink()
     try:
@@ -241,9 +241,9 @@ def main():
                 retire(config/'themes/regalia-89')
             elif name == 'dashboard':
                 clear_tree(data_dir/relative, preserve)
-            elif name == 'wanderer':
-                clear_tree(data_dir/'dashboard'/'wanderer', preserve)
-            else:
+            elif name != 'wanderer':
+                # wanderer: desktop plugin retired above; shared /wanderer/ web
+                # assets stay while dashboard remains (it serves that route).
                 clear_tree(data_dir/relative)
             if service:
                 unit = config.parent/'systemd/user'/f'{service}.service'
