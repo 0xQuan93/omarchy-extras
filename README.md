@@ -90,25 +90,28 @@ contact their named providers; local AI features contact your local Ollama serve
 Pull changes and rerun the same component command with `--apply`. Your dashboard settings
 and reading list are preserved. Helpers are installed copies; moving the clone is fine.
 
-To remove a component, remove its `oxquan.*` entry from `bar.layout` and/or `plugins` in
-`~/.config/omarchy/shell.json`. IDs are `oxquan.home`, `oxquan.wanderer`, `oxquan.weather`,
-`oxquan.media`, `oxquan.toonami`, `oxquan.wavewarz`, and `oxquan.notifications`.
-When removing notifications, also remove `omarchy.notifications` from `disabledPlugins`
-so the stock daemon can load again.
-
-Stop backend services when they are no longer needed:
+To remove components, preview then apply (same safety model as install):
 
 ```bash
-systemctl --user disable --now quan-dashboard.service
-systemctl --user disable --now quan-wavewarz.service
+python3 install.py radio toonami --remove
+python3 install.py radio toonami --remove --apply
+python3 install.py all --remove --apply
 ```
 
-Weather and Wanderer need the dashboard service. You may then delete the corresponding
-plugin folder, installed helper folder, and user service file, followed by
-`systemctl --user daemon-reload`. Stop radio/Toonami playback before deleting their helpers.
-Switch to another theme before removing the installed `regalia-89` folder.
-Restore individual backed-up files if needed; restoring an entire old shell.json can undo
-later unrelated changes. The installer does not delete your notification history.
+Removal updates `shell.json` (drops the matching `oxquan.*` bar/plugin entries; for
+`notifications` it also clears `omarchy.notifications` from `disabledPlugins` so the stock
+daemon can load again), stops/disables matching user services unless `--no-start`, deletes
+plugin folders, helpers, service units, and the copied `regalia-89` theme folder, and writes
+a backup manifest under `$XDG_STATE_HOME/omarchy-extras/backups`. Removing `dashboard` also
+removes `weather` and `wanderer` because they require it. Removing only `wanderer` drops the
+desktop plugin; the dashboard keeps serving `/wanderer/` from the shared reading-room assets.
+Stop radio/Toonami playback before removing those helpers, and switch themes before removing
+`theme` if Regalia ’89 is active.
+
+Dashboard `settings.json`, Wanderer `readings.json`, notification history under
+`~/.local/state/omarchy/`, and prior backup manifests are left alone so a later reinstall can
+reuse them. Restore individual backed-up files if needed; restoring an entire old
+`shell.json` can undo later unrelated changes.
 
 ## Development and validation
 
